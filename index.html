@@ -1,0 +1,203 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="UTF-8">
+<title>Trick or Treat Ultimate + Music</title>
+<style>
+body { margin:0; font-family:Arial; background:#0b0b2b; color:white; text-align:center;}
+canvas { border:4px solid orange; display:block; margin:auto; background:#0d0d2b;}
+button { margin:4px; padding:6px 10px; font-size:14px; }
+#menu { position:absolute; top:50%; left:50%; transform:translate(-50%,-50%); background:#222; padding:20px; border:2px solid orange;}
+</style>
+</head>
+<body>
+
+<div id="menu">
+<h2>🎃 Trick-or-Treat: Choose Candy</h2>
+<p>Player 1:</p>
+<button onclick="chooseCandy(1,'chocolate')">Chocolate 🍫</button>
+<button onclick="chooseCandy(1,'lollipop')">Lollipop 🍭</button>
+<button onclick="chooseCandy(1,'corn')">Candy Corn 🌽</button>
+<p>Player 2:</p>
+<button onclick="chooseCandy(2,'chocolate')">Chocolate 🍫</button>
+<button onclick="chooseCandy(2,'lollipop')">Lollipop 🍭</button>
+<button onclick="chooseCandy(2,'corn')">Candy Corn 🌽</button>
+</div>
+
+<p>
+🍬 Total Candy: <span id="score">0</span> |
+⏱️ <span id="time">90</span>s |
+🎮 Level <span id="level">1</span>
+<button onclick="toggleMusic()">🎵 Music</button>
+</p>
+
+<canvas id="game" width="800" height="500"></canvas>
+
+<script>
+const canvas=document.getElementById("game");
+const ctx=canvas.getContext("2d");
+
+let score=0, time=90, level=1;
+const cam={x:0,y:0};
+const map={w:1600,h:1200};
+
+const p1={x:200,y:800,speed:4,candy:0,shield:false,type:null,double:false};
+const p2={x:260,y:800,speed:4,candy:0,shield:false,type:null,double:false};
+
+let houses=[], ghosts=[], powerUps=[], fallingCandy=[];
+
+let menu=document.getElementById("menu");
+
+// ---------- MUSIC ----------
+let music = new Audio("https://cdn.pixabay.com/download/audio/2021/09/16/audio_1bb8d9f7e9.mp3?filename=happy-halloween-127847.mp3");
+music.loop=true;
+let musicOn=false;
+function toggleMusic(){ musicOn=!musicOn; if(musicOn) music.play(); else music.pause(); }
+
+// ---------- CANDY CHOICE ----------
+function chooseCandy(player,candy){
+  if(player===1) p1.type=candy;
+  if(player===2) p2.type=candy;
+  if(p1.type && p2.type) startGame();
+}
+
+function startGame(){
+  menu.style.display="none";
+  setupLevel();
+  drawLoop();
+}
+
+// ---------- LEVEL SETUP ----------
+function setupLevel(){
+ houses=[]; ghosts=[]; powerUps=[]; fallingCandy=[];
+ for(let i=0;i<15;i++){
+   houses.push({x:100+i*90,y:200+(i%3)*120,t:false});
+ }
+ for(let i=0;i<level+2;i++){
+   ghosts.push({x:Math.random()*map.w,y:300,spd:1+level*0.3});
+ }
+ powerUps.push({x:400,y:900,type:"double"});
+ powerUps.push({x:1200,y:700,type:"shield"});
+}
+
+// ---------- DRAW FUNCTIONS ----------
+function drawPumpkin(p){
+ ctx.fillStyle="orange";
+ ctx.beginPath();
+ ctx.arc(p.x-cam.x,p.y-cam.y,14,0,Math.PI*2);
+ ctx.fill();
+ ctx.fillStyle="black";
+ ctx.fillRect(p.x-cam.x-4,p.y-cam.y-2,2,2);
+ ctx.fillRect(p.x-cam.x+2,p.y-cam.y-2,2,2);
+}
+
+function drawHouse(h){
+ ctx.fillStyle=h.taken?"#333":"#7a0000";
+ ctx.fillRect(h.x-cam.x,h.y-cam.y,50,40);
+ ctx.fillStyle="#555";
+ ctx.fillRect(h.x-cam.x+18,h.y-cam.y+18,10,15);
+}
+
+function drawGhost(g){
+ ctx.fillStyle="white";
+ ctx.beginPath();
+ ctx.arc(g.x-cam.x,g.y-cam.y,12,Math.PI,0);
+ ctx.lineTo(g.x-cam.x+12,g.y-cam.y+18);
+ ctx.lineTo(g.x-cam.x-12,g.y-cam.y+18);
+ ctx.fill();
+}
+
+function drawPower(p){
+ ctx.fillStyle=p.type==="double"?"yellow":"cyan";
+ ctx.beginPath();
+ ctx.arc(p.x-cam.x,p.y-cam.y,8,0,Math.PI*2);
+ ctx.fill();
+}
+
+function drawFallingCandy(f){
+ ctx.fillStyle=f.color;
+ ctx.beginPath();
+ ctx.arc(f.x-cam.x,f.y-cam.y,6,0,Math.PI*2);
+ ctx.fill();
+ f.y+=2; // falling speed
+}
+
+// ---------- GAME LOOP ----------
+function drawLoop(){
+ ctx.clearRect(0,0,800,500);
+ cam.x=Math.max(0,Math.min(map.w-800,(p1.x+p2.x)/2-400));
+ cam.y=Math.max(0,Math.min(map.h-500,(p1.y+p2.y)/2-250));
+
+ houses.forEach(drawHouse);
+ ghosts.forEach(g=>{
+   let t=Math.abs(p1.x-g.x)<Math.abs(p2.x-g.x)?p1:p2;
+   g.x+=Math.sign(t.x-g.x)*g.spd;
+   drawGhost(g);
+   if(!t.shield && Math.abs(t.x-g.x)<15 && Math.abs(t.y-g.y)<15) gameOver();
+ });
+ powerUps.forEach(drawPower);
+ fallingCandy.forEach(drawFallingCandy);
+
+ drawPumpkin(p1); drawPumpkin(p2);
+
+ collectCandy(p1); collectCandy(p2);
+
+ requestAnimationFrame(drawLoop);
+}
+
+// ---------- COLLECT ----------
+function collectCandy(p){
+ houses.forEach(h=>{
+   if(!h.t && Math.abs(p.x-h.x)<40 && Math.abs(p.y-h.y)<40){
+     h.t=true;
+     score+=5; p.candy+=5;
+     document.getElementById("score").textContent=score;
+     // candy animation
+     fallingCandy.push({x:h.x+25, y:h.y+20, color:p.type==="chocolate"?"brown":p.type==="lollipop"?"pink":"yellow"});
+   }
+ });
+ // collect power-ups
+ powerUps=powerUps.filter(u=>{
+   if(Math.abs(p.x-u.x)<20 && Math.abs(p.y-u.y)<20){
+     if(u.type==="double"){p.double=true; setTimeout(()=>p.double=false,6000);}
+     if(u.type==="shield"){p.shield=true; setTimeout(()=>p.shield=false,6000);}
+     return false;
+   }
+   return true;
+ });
+ if(houses.every(h=>h.t)){
+   level++; time=90;
+   document.getElementById("level").textContent=level;
+   setupLevel();
+ }
+}
+
+// ---------- CONTROLS ----------
+document.addEventListener("keydown",e=>{
+ if(e.key==="ArrowLeft")p1.x-=p1.speed;
+ if(e.key==="ArrowRight")p1.x+=p1.speed;
+ if(e.key==="ArrowUp")p1.y-=p1.speed;
+ if(e.key==="ArrowDown")p1.y+=p1.speed;
+ if(e.key==="a")p2.x-=p2.speed;
+ if(e.key==="d")p2.x+=p2.speed;
+ if(e.key==="w")p2.y-=p2.speed;
+ if(e.key==="s")p2.y+=p2.speed;
+});
+
+// ---------- TIMER ----------
+setInterval(()=>{
+ if(menu.style.display==="none"){
+   time--; document.getElementById("time").textContent=time;
+   if(time<=0) gameOver();
+ }
+},1000);
+
+// ---------- END ----------
+function gameOver(){
+ let winner=p1.candy>p2.candy?"Player 1":p2.candy>p1.candy?"Player 2":"Tie!";
+ alert(`🎃 GAME OVER 🎃\nWinner: ${winner}\nTotal Candy: ${score}`);
+ location.reload();
+}
+</script>
+</body>
+</html>
